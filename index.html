@@ -1,0 +1,173 @@
+using UnityEngine;
+using System.Collections.Generic;
+
+public class CityBusGameManager : MonoBehaviour
+{
+    // ==========================================
+    // 1. ENUMS & STRUCTS (Data Structure)
+    // ==========================================
+    public enum Gender { Boy, Girl }
+
+    [System.Serializable]
+    public struct PassengerData
+    {
+        public string passengerName;
+        public Gender gender;
+        public bool hasGun;
+        public GameObject passengerPrefab; // Unity 3D Model
+    }
+
+    // ==========================================
+    // 2. VARIABLES & SETTINGS
+    // ==========================================
+    [Header("--- BUS CONTROLLER SETTINGS ---")]
+    public float motorForce = 1500f;
+    public float brakeForce = 3000f;
+    public float maxSteerAngle = 35f;
+
+    [Header("Wheel Colliders")]
+    public WheelCollider frontLeftW;
+    public WheelCollider frontRightW;
+    public WheelCollider backLeftW;
+    public WheelCollider backRightW;
+
+    [Header("--- PASSENGER SYSTEM ---")]
+    public List<PassengerData> cityPassengers = new List<PassengerData>();
+    public Transform[] busSeats; // Bus ke andar baithne ki 10 jagah
+    private int currentPassengerCount = 0;
+
+    [Header("--- GUN & THREAT SYSTEM ---")]
+    public GameObject bulletPrefab;
+    public Transform gunMuzzlePoint;
+    public float bulletSpeed = 50f;
+    private bool isThreatActive = false;
+    private int gunmanIndex = -1;
+
+    private float currentSteerAngle;
+    private float currentBreakForce;
+    private bool isBraking;
+
+    // ==========================================
+    // 3. UNITY LIFECYCLE METHODS
+    // ==========================================
+    void Start()
+    {
+        // Game shuru hote hi 10 passengers setup honge
+        Setup10Passengers();
+    }
+
+    void FixedUpdate()
+    {
+        // Physics aur Bus movement handle karne ke liye
+        HandleBusInput();
+        ApplyMotor();
+        ApplySteering();
+    }
+
+    void Update()
+    {
+        // Gun system test karne ke liye (F key daba kar)
+        if (isThreatActive && Input.GetKeyDown(KeyCode.F))
+        {
+            PassengerShoots();
+        }
+    }
+
+    // ==========================================
+    // 4. BUS CONTROLLER FUNCTIONS
+    // ==========================================
+    private void HandleBusInput()
+    {
+        float vInput = Input.GetAxis("Vertical");   // W/S ya Up/Down Arrow
+        float hInput = Input.GetAxis("Horizontal"); // A/D ya Left/Right Arrow
+        isBraking = Input.GetKey(KeyCode.Space);    // Spacebar for Handbrake
+
+        // Motor Force Apply karna
+        frontLeftW.motorTorque = vInput * motorForce;
+        frontRightW.motorTorque = vInput * motorForce;
+
+        // Steering Angle set karna
+        currentSteerAngle = maxSteerAngle * hInput;
+    }
+
+    private void ApplyMotor()
+    {
+        currentBreakForce = isBraking ? brakeForce : 0f;
+        
+        frontLeftW.brakeTorque = currentBreakForce;
+        frontRightW.brakeTorque = currentBreakForce;
+        backLeftW.brakeTorque = currentBreakForce;
+        backRightW.brakeTorque = currentBreakForce;
+    }
+
+    private void ApplySteering()
+    {
+        frontLeftW.steerAngle = currentSteerAngle;
+        frontRightW.steerAngle = currentSteerAngle;
+    }
+
+    // ==========================================
+    // 5. PASSENGER & GUN LOGIC FUNCTIONS
+    // ==========================================
+    private void Setup10Passengers()
+    {
+        // 0 se 9 ke beech kisi ek admi ko randomly gun milegi
+        gunmanIndex = Random.Range(0, 10); 
+
+        for (int i = 0; i < 10; i++)
+        {
+            PassengerData p = new PassengerData();
+            p.gender = (Random.value > 0.5f) ? Gender.Boy : Gender.Girl;
+            p.passengerName = p.gender == Gender.Boy ? $"Ladka_{i+1}" : $"Ladki_{i+1}";
+            
+            if (i == gunmanIndex)
+            {
+                p.hasGun = true;
+                isThreatActive = true; 
+                Debug.LogWarning($"⚠️ ALERT: {p.passengerName} ke paas GUN hai! Bus me khatra hai!");
+            }
+            else
+            {
+                p.hasGun = false;
+            }
+
+            cityPassengers.Add(p);
+        }
+    }
+
+    // Jab bus stop par koi passenger board karega
+    public void BoardPassengerToBus(GameObject passengerInstance)
+    {
+        if (currentPassengerCount < busSeats.Length)
+        {
+            // Passenger ko seat ki position par bhej do
+            passengerInstance.transform.position = busSeats[currentPassengerCount].position;
+            passengerInstance.transform.rotation = busSeats[currentPassengerCount].rotation;
+            
+            // Passenger ko bus ka child bana do taaki bus ke saath chale
+            passengerInstance.transform.parent = this.transform; 
+            
+            Debug.Log($"{cityPassengers[currentPassengerCount].passengerName} bus mein baith gaya/gayi.");
+            currentPassengerCount++;
+        }
+        else
+        {
+            Debug.Log("Bus Full ho chuki hai!");
+        }
+    }
+
+    private void PassengerShoots()
+    {
+        if (bulletPrefab != null && gunMuzzlePoint != null)
+        {
+            GameObject bullet = Instantiate(bulletPrefab, gunMuzzlePoint.position, gunMuzzlePoint.rotation);
+            Rigidbody rb = bullet.GetComponent<Rigidbody>();
+            
+            if (rb != null)
+            {
+                rb.velocity = gunMuzzlePoint.forward * bulletSpeed;
+                Debug.LogError($"💥 DHISHKYOOM! {cityPassengers[gunmanIndex].passengerName} ne goli chala di!");
+            }
+        }
+    }
+}
